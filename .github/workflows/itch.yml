@@ -1,6 +1,6 @@
 name: itch.io
 
-# Optional: pushes the builds of a finished Release run (Windows, Linux, macOS, web, Android)
+# Optional: pushes the builds of a finished Release run (Windows, Linux, macOS, Android)
 # to an itch.io game page with butler. Off until the repository owner opts in:
 #   1. Create the game page on itch.io (see game/ITCH.md) and note its URL:
 #      https://<user>.itch.io/<game>
@@ -15,9 +15,10 @@ name: itch.io
 # `release-zips` artifact (kept 7 days), or by hand: Actions > itch.io > Run workflow with the
 # ID of a Release run (the number in the run's URL).
 #
-# Channels: windows, linux, mac, android (itch tags the platform from the name) and web
-# (tick "This file will be played in the browser" on the game's Edit page once, after the
-# first push). The version shown on itch is the release tag.
+# Channels: windows, linux, mac, android (itch tags the platform from the name). The version
+# shown on itch is the release tag.
+# The web build is deliberately not pushed: itch only takes donations for browser (HTML5)
+# games, so a paid page has to be of kind "Downloadable" (see game/ITCH.md).
 
 on:
   workflow_run:
@@ -81,10 +82,10 @@ jobs:
           tag="${zips[0]#release/fake-tower-}"
           tag="${tag%-windows.zip}"
           echo "Pushing $tag to $ITCH_TARGET"
-          # Push folders, not zips: the web build needs index.html at the root of the upload.
+          # Push folders, not zips, so the files sit at the root of each upload.
           stage="$RUNNER_TEMP/stage"
           mkdir -p "$stage/android"
-          for p in windows linux macos web; do
+          for p in windows linux macos; do
             unzip -q "release/fake-tower-$tag-$p.zip" -d "$stage"
           done
           cp "release/fake-tower-$tag-android.apk" "$stage/android/FakeTower.apk"
@@ -94,6 +95,5 @@ jobs:
           push fake-tower-windows windows
           push fake-tower-linux linux
           push fake-tower-macos mac
-          push fake-tower-web web
           push android android
           butler status "$ITCH_TARGET"
