@@ -5,7 +5,9 @@ export default defineConfig({
   test: {
     root: '.',
     include: ['src/**/*.test.ts'],
-    testTimeout: 20000,
+    // The CPU-bound sim tests (e2e-autopilot, regression) take about 25 s under coverage. vitest 2
+    // let that overrun the old 20 s limit and still pass; vitest 5 fails it, so leave headroom.
+    testTimeout: 60000,
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'text', 'lcov', 'json-summary'],

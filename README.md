@@ -214,7 +214,7 @@ npm start
 
 #### Browser CI jobs
 
-The web jobs live in `.github/workflows/ci.yml` and run only when browser files change (root package/config files, `src/**`, `e2e/**`, the workflow itself): typecheck + lint, unit tests with coverage (Node 20 and 22, coverage summary in the job summary and a `coverage` artifact), production build (`dist` artifact), the Playwright e2e round (installs Playwright 1.63.0 globally; `e2e-screenshots` artifact), and `npm audit` on production dependencies. Dependabot updates npm and GitHub Actions weekly.
+The web jobs live in `.github/workflows/ci.yml` and run only when browser files change (root package/config files, `src/**`, `e2e/**`, the workflow itself): typecheck + lint, unit tests with coverage (Node 22, since vitest 5 needs 22.12 or newer; coverage summary in the job summary and a `coverage` artifact), production build (`dist` artifact), the Playwright e2e round (installs Playwright 1.63.0 globally; `e2e-screenshots` artifact), and `npm audit` on production dependencies. Dependabot updates npm and GitHub Actions weekly.
 
 ### Project layout
 
