@@ -10,7 +10,7 @@ The game is a standalone Godot 4.5 project in [`game/`](game/) (GDScript, Forwar
 
 ## Get a build
 
-Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release.
+Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release. To also publish those builds on an itch.io game page, see [game/ITCH.md](game/ITCH.md).
 
 | Platform | How to get it | Status |
 | --- | --- | --- |
