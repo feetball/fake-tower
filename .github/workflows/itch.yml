@@ -1,0 +1,99 @@
+name: itch.io
+
+# Optional: pushes the builds of a finished Release run (Windows, Linux, macOS, web, Android)
+# to an itch.io game page with butler. Off until the repository owner opts in:
+#   1. Create the game page on itch.io (see game/ITCH.md) and note its URL:
+#      https://<user>.itch.io/<game>
+#   2. Settings > Secrets and variables > Actions > Secrets: BUTLER_API_KEY
+#      (itch.io > Settings > API keys; the key whose source is "wharf", or `butler login` and
+#      read ~/.config/itch/butler_creds)
+#   3. Settings > Secrets and variables > Actions > Variables: ITCH_TARGET = <user>/<game>
+#      (lower-case, the same two names as in the page URL)
+# Until then every job is skipped (the workflow is a no-op).
+#
+# It runs by itself after a successful Release workflow (tag v*), reusing that run's
+# `release-zips` artifact (kept 7 days), or by hand: Actions > itch.io > Run workflow with the
+# ID of a Release run (the number in the run's URL).
+#
+# Channels: windows, linux, mac, android (itch tags the platform from the name) and web
+# (tick "This file will be played in the browser" on the game's Edit page once, after the
+# first push). The version shown on itch is the release tag.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of the Release workflow run whose builds to push
+        required: true
+        type: string
+
+concurrency:
+  group: itch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # download the artifact of the Release run
+
+jobs:
+  push:
+    name: Push builds to itch.io
+    if: >-
+      vars.ITCH_TARGET != '' &&
+      (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      RUN_ID: ${{ github.event.inputs.run_id || github.event.workflow_run.id }}
+    steps:
+      - name: Check configuration
+        run: |
+          [ -n "$BUTLER_API_KEY" ] || { echo "Secret BUTLER_API_KEY is not set." >&2; exit 1; }
+          [[ "$ITCH_TARGET" =~ ^[a-z0-9_-]+/[a-z0-9_-]+$ ]] \
+            || { echo "ITCH_TARGET must look like user/game (lower-case)." >&2; exit 1; }
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be a number." >&2; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zips
+          path: release
+          run-id: ${{ github.event.inputs.run_id || github.event.workflow_run.id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+      - name: Install butler
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/butler.zip" https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          mkdir -p "$RUNNER_TEMP/butler"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          echo "$RUNNER_TEMP/butler" >> "$GITHUB_PATH"
+      - name: Push
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # release/fake-tower-<tag>-<platform>.zip (android: .apk), see release.yml
+          zips=(release/fake-tower-*-windows.zip)
+          [ ${#zips[@]} -eq 1 ] || { echo "Expected one release/fake-tower-<tag>-windows.zip, found ${#zips[@]}." >&2; ls -la release; exit 1; }
+          tag="${zips[0]#release/fake-tower-}"
+          tag="${tag%-windows.zip}"
+          echo "Pushing $tag to $ITCH_TARGET"
+          # Push folders, not zips: the web build needs index.html at the root of the upload.
+          stage="$RUNNER_TEMP/stage"
+          mkdir -p "$stage/android"
+          for p in windows linux macos web; do
+            unzip -q "release/fake-tower-$tag-$p.zip" -d "$stage"
+          done
+          cp "release/fake-tower-$tag-android.apk" "$stage/android/FakeTower.apk"
+          push() { # directory channel
+            butler push "$stage/$1" "$ITCH_TARGET:$2" --userversion "$tag"
+          }
+          push fake-tower-windows windows
+          push fake-tower-linux linux
+          push fake-tower-macos mac
+          push fake-tower-web web
+          push android android
+          butler status "$ITCH_TARGET"
