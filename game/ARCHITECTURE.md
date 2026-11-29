@@ -202,6 +202,19 @@ callsign_of(id: int) -> String
 ```
 `DEFAULT_PORT = 27270` (ENet, UDP), `DEFAULT_WS_PORT = 27271` (WebSocket, TCP).
 
+Volume without Esc. `ui/volume_button.gd` (`VolumeButton`, owned by main.gd, overlay layer under the Settings
+panel) is a VOL button at the top right of every screen on desktop and web (touch has MENU instead). It opens a
+popover with the same three sliders as the Settings panel (`ui/volume_controls.gd`, which both use; both write
+`UiSettings`). Esc closes the popover first; opening Settings closes it; the HUD strip leaves
+`VolumeButton.STRIP_ROOM` free at its right end.
+
+Browser demo (core/edition.gd, `Edition`). An export with the feature tag `trial` (preset
+"Web Demo", or the user arg `--trial`) is the free demo for itch.io (ITCH.md): `host_game`,
+`join_game` and `start_server` return `ERR_UNAVAILABLE`, and `start_demo` refuses every role
+but `Edition.TRIAL_ROLES` ("solo"). Each refusal emits `error` with `Edition.LOCKED_MESSAGE`
+and leaves the current state alone. The menu and the end screen only show this, and link to
+the project setting `fake_tower/store_url` (written by `export_build.sh web-demo` from `STORE_URL`).
+
 Transports. Browsers can only use WebSocket and cannot listen; phones usually
 cannot accept inbound connections. So a host (player-host or dedicated server)
 listens on both at once: `core/net/multi_server_peer.gd` is a
@@ -227,7 +240,8 @@ leader starts once min-players are in) for scripted multi-instance tests;
 `--server` [`--autostart-at=<n>`] [`--lobby-after=<sec>`] for the dedicated server
 (SERVER.md; an export with the `dedicated_server` feature tag runs as one too);
 `--net-test`, `--time-scale=<k>` (net tests only); `--shot=<png>`
-`--shot-after=<sec>` (core/shot_helper.gd); `--debug-state` publishes a compact state
+`--shot-after=<sec>` (core/shot_helper.gd); `--trial` runs as the browser demo (above);
+`--debug-state` publishes a compact state
 snapshot for browser tests (core/debug_state.gd: `window.ftState` on the web, `[ft-state]`
 lines on stdout). On the web the page URL's query string
 is read as well, e.g. `?demo=pilot&name=X&join=wss://host`; only `demo`, `join`,

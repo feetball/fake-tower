@@ -3,6 +3,7 @@ extends Control
 ## Round result over the frozen view: winner, the reveal of the real tower and
 ## the impostor, each aircraft's outcome, timeline, and the host's
 ## "Back to lobby" (everyone else waits for the host).
+## The browser demo (core/edition.gd) adds a line pointing at the full game.
 
 var _banner: Label
 var _sub: Label
@@ -11,6 +12,7 @@ var _table: GridContainer
 var _timeline: VBoxContainer
 var _back: Button
 var _wait: Label
+var _store_msg: Label
 
 
 func _ready() -> void:
@@ -55,6 +57,9 @@ func _ready() -> void:
 	scroll.add_child(_timeline)
 	_timeline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(UiKit.vbox(8, [UiKit.heading("Timeline"), scroll]))
+
+	if Edition.is_trial() and Edition.store_url() != "":
+		body.add_child(_build_trial_row())
 
 	body.add_child(UiKit.hsep())
 	_back = UiKit.button("Back to lobby", &"Primary", func() -> void: Sess.invoke(&"return_to_lobby"))
@@ -128,6 +133,28 @@ func refresh() -> void:
 		else "Open mic is live again. Waiting for the host to return everyone to the lobby."
 	if host:
 		_back.grab_focus.call_deferred()
+
+
+func _build_trial_row() -> PanelContainer:
+	var text := UiKit.vbox(4, [
+		UiKit.label("That was the free demo.", &""),
+		UiKit.label("In the full game the voices on frequency are real people, and one controller is lying.", &"Small", true),
+	])
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_store_msg = UiKit.label("", &"Small")
+	_store_msg.visible = false
+	text.add_child(_store_msg)
+	var buy := UiKit.button("Get the full game", &"Ghost", func() -> void:
+		var opened := Edition.open_store()
+		_store_msg.text = ("Opened in a new tab: %s" if opened else "Find it at %s") % Edition.store_label()
+		_store_msg.visible = true)
+	buy.name = "GetFullGame"
+	buy.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if TouchMode.active():
+		buy.custom_minimum_size = Vector2(260.0, TouchMode.TARGET_PX * 0.7)
+	var p := UiKit.panel(&"Inset", UiKit.hbox(20, [text, buy]))
+	p.name = "TrialRow"
+	return p
 
 
 func _card(title: String, value: String, col: Color) -> PanelContainer:
