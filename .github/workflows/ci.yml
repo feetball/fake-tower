@@ -358,13 +358,20 @@ jobs:
           templates: 'true'
           extra-templates: web_nothreads_release.zip
           import: 'true'
-      - name: Export web build
-        run: game/tools/export_build.sh web --out "$RUNNER_TEMP/dist"
+      # The full game and the free browser demo (preset "Web Demo", game/ITCH.md). The demo's
+      # "Get the full game" link: variable STORE_URL, else derived from ITCH_TARGET, else none.
+      - name: Export web builds (full game and demo)
+        env:
+          STORE_URL: ${{ vars.STORE_URL }}
+          ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+        run: game/tools/export_build.sh web web-demo --out "$RUNNER_TEMP/dist"
       - name: Size check (GitHub Pages refuses files over 100 MB)
         run: |
-          ls -la "$RUNNER_TEMP/dist/fake-tower-web"
-          big="$(find "$RUNNER_TEMP/dist/fake-tower-web" -type f -size +95M)"
-          if [ -n "$big" ]; then echo "Files too large for GitHub Pages: $big" >&2; exit 1; fi
+          for d in fake-tower-web fake-tower-web-demo; do
+            ls -la "$RUNNER_TEMP/dist/$d"
+            big="$(find "$RUNNER_TEMP/dist/$d" -type f -size +95M)"
+            if [ -n "$big" ]; then echo "Files too large for GitHub Pages: $big" >&2; exit 1; fi
+          done
           echo "## Web build" >> "$GITHUB_STEP_SUMMARY"
           ls -la "$RUNNER_TEMP/dist/fake-tower-web" | awk '{print "    " $0}' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
@@ -378,8 +385,13 @@ jobs:
           npx playwright install --with-deps chromium
       # load, demo, touch (phone emulation, PTT + autopilot strip), multiplayer (headless
       # dedicated server + two browsers over WebSocket; uses $GODOT from setup-godot).
+      # Then the demo build on its own: full-game modes refused, store button, its solo mode.
       - name: Browser tests
-        run: node game/tests/web/web_test.mjs --dir "$RUNNER_TEMP/dist/fake-tower-web" --out "$RUNNER_TEMP/web-test"
+        run: |
+          rc=0
+          node game/tests/web/web_test.mjs --dir "$RUNNER_TEMP/dist/fake-tower-web" --out "$RUNNER_TEMP/web-test" || rc=1
+          node game/tests/web/web_test.mjs --dir "$RUNNER_TEMP/dist/fake-tower-web-demo" --out "$RUNNER_TEMP/web-test/demo" --only trial,volume || rc=1
+          exit $rc
       - name: Upload browser test screenshots and logs
         if: always()
         uses: actions/upload-artifact@v7
@@ -393,6 +405,14 @@ jobs:
         with:
           name: fake-tower-web
           path: ${{ runner.temp }}/dist/fake-tower-web/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 6
+      - name: Upload web demo build
+        uses: actions/upload-artifact@v7
+        with:
+          name: fake-tower-web-demo
+          path: ${{ runner.temp }}/dist/fake-tower-web-demo/
           if-no-files-found: error
           retention-days: 3
           compression-level: 6

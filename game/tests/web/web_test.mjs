@@ -5,15 +5,22 @@
 //
 // DIR is the exported web build (default build/dist/fake-tower-web, see
 // game/tools/export_build.sh web). Screenshots and logs go to --out (default
-// build/web-test). Tests (all by default):
-//   load        index.html loads, the menu renders, no console errors
+// build/web-test). Tests (all but trial by default; use --only trial,volume for the demo build):
+//   load        index.html loads, the menu renders, no console errors, it is not the demo
 //   demo        ?demo=controller, ?demo=pilot and ?demo=solo_controller (AI pilots on the
 //               text radio) start an offline round and render
+//   volume      the VOL button (top right): it opens the volume sliders without Esc, a click on
+//               the master slider sets the volume, Esc and a click outside close it, and it
+//               clears the HUD strip in a round (full build; the demo build skips the round)
 //   touch       phone emulation (landscape, touch): the touch UI is up; a finger holds
 //               PTT while another taps the autopilot strip (HDG tab, +)
 //   multiplayer a headless dedicated server (needs Godot: env GODOT, else `godot` on
 //               PATH) and two pages joining ws://127.0.0.1:<port>; both reach the
 //               lobby and the round starts
+//   trial       the browser demo (DIR = the web-demo export, run it on its own:
+//               --only trial): ?demo=solo_controller is refused, "Get the full game"
+//               opens the store page in a new tab (when the build has one; the page is
+//               stubbed, nothing is fetched), ?demo=solo starts
 // Game state is read from the `?debug-state=1` hook (core/debug_state.gd):
 // window.ftState, a JSON string. Playwright is not a dependency of the repo: it is
 // resolved from node_modules, NODE_PATH or the global npm root (as e2e/lib.mjs does).
@@ -62,7 +69,7 @@ function opt(name, def) {
 }
 const DIR = resolve(opt('--dir', join(REPO, 'build', 'dist', 'fake-tower-web')));
 const OUT = resolve(opt('--out', join(REPO, 'build', 'web-test')));
-const ONLY = opt('--only', 'load,demo,touch,multiplayer').split(',');
+const ONLY = opt('--only', 'load,demo,touch,multiplayer,volume').split(',');
 const GODOT = process.env.GODOT || whichGodot();
 const LOAD_TIMEOUT = Number(process.env.WEB_TEST_LOAD_TIMEOUT_MS || 180000);
 
@@ -217,6 +224,7 @@ async function testLoad(browser, base) {
     const g = await openGame(ctx, base, 'debug-state=1', 'load');
     const s = await waitState(g.page, (x) => x.phase === 'menu', 'the main menu');
     if (s.touch) throw new Error('desktop browser came up in touch mode');
+    if (s.trial) throw new Error('the full web build came up as the demo (feature "trial")');
     await sleep(3000);
     await shot(g.page, 'web_menu');
     noErrors(g);
@@ -258,6 +266,125 @@ async function testDemo(browser, base) {
     } finally {
       await ctx.close();
     }
+  }
+}
+
+async function testTrial(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  // The store page opens in a new tab: answer it here instead of fetching it.
+  await ctx.route(
+    (url) => !url.href.startsWith(base),
+    (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p>store</p>' }),
+  );
+  try {
+    // A full-game mode in the URL is refused: the demo stays in its menu.
+    const g = await openGame(ctx, base, 'demo=solo_controller&debug-state=1', 'trial_menu');
+    const s0 = await waitState(g.page, (x) => x.phase === 'menu', 'the demo menu');
+    if (!s0.trial)
+      throw new Error('not the demo build (no feature "trial": check the Web Demo preset)');
+    await sleep(5000);
+    const s1 = await state(g.page);
+    if (s1.phase !== 'menu') throw new Error(`?demo=solo_controller started a round in the demo`);
+    await shot(g.page, 'web_trial_menu');
+    if (s1.store) {
+      const s2 = await waitState(
+        g.page,
+        (x) => x.targets.store,
+        'the Get the full game button',
+        20000,
+      );
+      const at = await centre(g.page, s2.targets.store);
+      const popup = ctx.waitForEvent('page', { timeout: 30000 });
+      await g.page.mouse.click(at.x, at.y);
+      const tab = await popup;
+      await tab.waitForLoadState();
+      if (tab.url() !== s1.store)
+        throw new Error(`the store button opened ${tab.url()}, not ${s1.store}`);
+      log(`      "Get the full game" opened ${tab.url()}`);
+      await tab.close();
+    } else {
+      log('      this build has no store page (STORE_URL unset): store button not tested');
+    }
+    noErrors(g);
+    // One game page at a time: software WebGL is slow enough with one.
+    await g.page.close();
+    // The demo's own mode starts.
+    const h = await openGame(ctx, base, 'demo=solo&debug-state=1', 'trial_solo');
+    await waitState(
+      h.page,
+      (x) => x.phase === 'playing' && x.role === 'pilot' && x.trial,
+      'the demo round (fly with an AI tower)',
+    );
+    noErrors(h);
+  } finally {
+    await ctx.close();
+  }
+}
+
+async function testVolume(browser, base) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  try {
+    const g = await openGame(ctx, base, 'debug-state=1', 'volume');
+    const s0 = await waitState(
+      g.page,
+      (x) => x.phase === 'menu' && x.targets.vol,
+      'the VOL button',
+    );
+    if (s0.targets.vol_master) throw new Error('the volume popover is open at start');
+    const [bx, by, bw] = s0.targets.vol;
+    // Window pixels of the 1280 x 720 viewport: top right, inside the 58 px strip height.
+    if (bx + bw > 1280 || bx < 1000 || by > 60)
+      throw new Error(`VOL button is not top right: ${s0.targets.vol}`);
+    // Open it with a click; the master slider appears.
+    const open = async () => {
+      await g.page.mouse.click(...Object.values(await centre(g.page, s0.targets.vol)));
+      return waitState(g.page, (x) => x.targets.vol_master, 'the volume popover', 20000);
+    };
+    const s1 = await open();
+    await shot(g.page, 'web_volume_menu');
+    // A click a quarter of the way along the master slider sets about 25%.
+    const [sx, sy, sw, sh] = s1.targets.vol_master;
+    const at = await centre(g.page, [sx + sw * 0.25 - 1, sy, 2, sh]);
+    await g.page.mouse.click(at.x, at.y);
+    const s2 = await waitState(
+      g.page,
+      (x) => Math.abs(x.volume - 0.25) <= 0.08,
+      'master near 25%',
+      10000,
+    );
+    log(`      master slider click -> volume ${s2.volume}`);
+    // Esc closes the popover (and does not open the Settings panel behind it).
+    await g.page.keyboard.press('Escape');
+    await waitState(g.page, (x) => !x.targets.vol_master, 'Esc closing the popover', 10000);
+    // A click outside closes it too.
+    await open();
+    await g.page.mouse.click(400, 600);
+    await waitState(g.page, (x) => !x.targets.vol_master, 'a click outside closing it', 10000);
+    noErrors(g);
+    // One game page at a time: a second one next to it times out loading under software WebGL.
+    await g.page.close();
+    if (s0.trial) {
+      log('      demo build: round check skipped (the demo tests cover a round)');
+    } else {
+      // In a round the HUD strip fills the top edge: the button must sit clear of PTT.
+      const h = await openGame(ctx, base, 'demo=controller&debug-state=1', 'volume_round');
+      const r = await waitState(
+        h.page,
+        (x) => x.phase === 'playing' && x.t >= 3 && x.targets.vol && x.targets.ptt_strip,
+        'a round with the VOL button',
+        240000,
+      );
+      const [px, , pw] = r.targets.ptt_strip;
+      if (px + pw > r.targets.vol[0])
+        throw new Error(`PTT ${r.targets.ptt_strip} overlaps VOL ${r.targets.vol}`);
+      await shot(h.page, 'web_volume_round');
+      await h.page.mouse.click(...Object.values(await centre(h.page, r.targets.vol)));
+      await waitState(h.page, (x) => x.targets.vol_master, 'the popover in a round', 20000);
+      await shot(h.page, 'web_volume_round_open');
+      noErrors(h);
+    }
+  } finally {
+    await ctx.close();
   }
 }
 
@@ -432,6 +559,8 @@ async function main() {
       demo: testDemo,
       touch: testTouch,
       multiplayer: testMultiplayer,
+      trial: testTrial,
+      volume: testVolume,
     };
     for (const name of ONLY) {
       if (!tests[name]) throw new Error(`unknown test ${name}`);

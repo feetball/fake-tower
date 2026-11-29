@@ -132,6 +132,12 @@ func _build() -> void:
 	row.add_child(_ptt)
 	if TouchMode.active():
 		_build_touch(row)
+	else:
+		# Room for the VOL button (ui/volume_button.gd): main.gd floats it over the strip's right end.
+		var room := Control.new()
+		room.custom_minimum_size = Vector2(VolumeButton.STRIP_ROOM, 0.0)
+		room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(room)
 
 
 func _build_touch(row: HBoxContainer) -> void:

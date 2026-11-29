@@ -39,6 +39,11 @@ func _process(delta: float) -> void:
 		"flaps": int(own.get("flaps", -1)),
 		"dl": Session.dl_log.size(),
 		"t": int(Session.round_time),
+		"volume": snappedf(UiSettings.volume(), 0.01),
+		"ambient": snappedf(UiSettings.ambient_volume(), 0.01),
+		"radio": snappedf(UiSettings.radio_volume(), 0.01),
+		"trial": Edition.is_trial(),
+		"store": Edition.store_url(),
 	}
 	s["targets"] = _targets()
 	var j := JSON.stringify(s)
@@ -66,6 +71,14 @@ func _targets() -> Dictionary:
 				_add_rect(out, "tab_" + k, (tabs as Dictionary)[k] as Control)
 		for p: String in ["_plus", "_minus", "_big", "_app", "_gear"]:
 			_add_rect(out, p.trim_prefix("_"), tc.get(StringName(p)) as Control)
+	# The strip's desktop PTT button (the VOL button must clear it).
+	if hud != null:
+		_add_rect(out, "ptt_strip", hud.get("_ptt") as Control)
+	# The VOL button, and its master slider while the popover is open.
+	_add_rect(out, "vol", get_tree().root.find_child("VolButton", true, false) as Control)
+	_add_rect(out, "vol_master", get_tree().root.find_child("VolMaster", true, false) as Control)
+	# The browser demo's "Get the full game" button (main menu).
+	_add_rect(out, "store", get_tree().root.find_child("GetFullGame", true, false) as Control)
 	return out
 
 

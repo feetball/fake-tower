@@ -3,7 +3,8 @@ extends Node
 ##   menu / lobby  -> scenes/menu/menu.tscn (backdrop + main menu or lobby)
 ##   playing       -> pilot or controller view under View, radio HUD on top
 ##   ended         -> end screen over the frozen view
-## Esc opens the settings / pause panel. No gameplay logic lives here.
+## Esc opens the settings / pause panel. A VOL button (top right, ui/volume_button.gd) sets the
+## volume without it; Esc closes its popover first. No gameplay logic lives here.
 ## Touch devices (TouchMode): a MENU button opens the same panel (top right
 ## outside a round, in the HUD strip during one), bigger buttons in the
 ## dialogs, and TouchKeyboardAvoider keeps text fields above the on-screen keyboard.
@@ -25,6 +26,7 @@ const UI_DEMO_SCRIPT := "res://scenes/menu/dev/ui_demo.gd"
 @onready var _fade: ColorRect = $FadeLayer/Fade
 
 var _settings: SettingsPanel
+var _volume: VolumeButton
 var _toast: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
@@ -48,6 +50,12 @@ func _ready() -> void:
 	_settings.leave_requested.connect(func() -> void: Sess.invoke(&"leave"))
 	_settings.closed.connect(_restore_focus)
 	_overlay.add_child(_settings)
+	_volume = VolumeButton.new()
+	_volume.name = "Volume"
+	_overlay.add_child(_volume)
+	_overlay.move_child(_volume, 0) # under the settings panel, which is modal
+	_settings.opened.connect(_volume.close)
+	_settings.closed.connect(_volume.refresh)
 	_hud.settings_requested.connect(func() -> void: _settings.open(Sess.phase() != "menu"))
 	if TouchMode.active():
 		_build_touch()
@@ -287,6 +295,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 	if _settings.visible:
 		_settings.close()
+	elif _volume.is_open():
+		_volume.close()
 	elif _menu != null and _menu.close_overlay():
 		pass
 	else:

@@ -10,14 +10,14 @@ The game is a standalone Godot 4.5 project in [`game/`](game/) (GDScript, Forwar
 
 ## Get a build
 
-Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release. To also publish those builds on an itch.io game page, see [game/ITCH.md](game/ITCH.md).
+Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release. The **itch.io** workflow (opt-in, `.github/workflows/itch.yml`) pushes the desktop and Android builds of a release to an itch.io game page with butler, and a free browser demo (one solo mode, no multiplayer) as its playable web build. Setup, the page settings and the page copy are in [game/ITCH.md](game/ITCH.md).
 
 | Platform | How to get it | Status |
 | --- | --- | --- |
 | Windows | artifact `fake-tower-windows`: `FakeTower.exe` (data embedded) | Exported in CI; not run on Windows yet. Unsigned: SmartScreen needs "More info" > "Run anyway". |
 | Linux | artifact `fake-tower-linux`: `FakeTower.x86_64` + `FakeTower.pck` (keep together) | Exported and run in CI (headless) and locally (windowed, software Vulkan). |
 | macOS | artifact `fake-tower-macos`: a zip with `Fake Tower.app` (universal, ad-hoc signed) | CI runs the exported app on a `macos-latest` runner, headless (menu, pilot, controller) and once in a real window (screenshot in the `macos-run-output` artifact), plus the unit tests from source. Not notarized: see below. Not yet tried on a player's Mac. |
-| Web | artifact `fake-tower-web` (upload the folder to any static host); optional GitHub Pages deploy (`.github/workflows/pages.yml`) | Exported and tested in headless Chromium in CI (menu, demos, phone touch UI, two browsers playing over WebSocket). Software WebGL only so far; Compatibility renderer, so a simpler look than desktop. |
+| Web | artifact `fake-tower-web` (upload the folder to any static host); optional GitHub Pages deploy (`.github/workflows/pages.yml`). The free browser demo for itch.io is `fake-tower-web-demo` (`export_build.sh web-demo`, [game/ITCH.md](game/ITCH.md)). | Exported and tested in headless Chromium in CI (menu, demos, phone touch UI, two browsers playing over WebSocket; the demo: locked modes refused, store button, its solo mode). Software WebGL only so far; Compatibility renderer, so a simpler look than desktop. |
 | Android | artifact `fake-tower-android`: `FakeTower.apk` (arm64, debug-signed) | Exported in CI and checked with `aapt` (package, permissions, ABI) and `apksigner`. Not yet installed on a device. |
 | iOS | artifact `fake-tower-ios-xcode`: the Xcode project | CI builds it for the iOS simulator with `xcodebuild` (unsigned). Not yet run on a device or simulator; needs your own signing (see below). |
 

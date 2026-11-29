@@ -1,13 +1,19 @@
 name: Release
 
-# Builds the Windows, Linux, macOS, web and Android exports and attaches them to a
-# GitHub Release (iOS is an Xcode project to sign yourself: see README.md).
+# Builds the Windows, Linux, macOS, web and Android exports, plus the free browser demo
+# (web-demo: one solo mode, no multiplayer), and attaches them to a GitHub Release
+# (iOS is an Xcode project to sign yourself: see README.md).
 # Android: signed with the release keystore when the repository secrets
 # ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_USER / ANDROID_KEYSTORE_PASSWORD are set,
 # else with a throwaway debug keystore (installable by sideloading, not for the Play Store).
 #   - push a tag v*  (for example: git tag v0.1.0 && git push origin v0.1.0), or
 #   - run manually (Actions > Release > Run workflow) with the tag name; the tag is
 #     created on the selected commit if it does not exist yet.
+# itch.io: the separate workflow .github/workflows/itch.yml (opt-in, game/ITCH.md) pushes this
+# run's zips with butler after it succeeds: the desktop and Android builds, and the browser demo
+# (web-demo) as the channel "web". The full web build is not pushed to itch (it stays on the
+# GitHub Release and Pages). The demo's "Get the full game" link is fixed at export time from the
+# repository variable STORE_URL, else https://<user>.itch.io/<game> from ITCH_TARGET.
 
 on:
   push:
@@ -28,11 +34,14 @@ permissions:
 
 jobs:
   build:
-    name: Build Windows, Linux, macOS, web, Android
+    name: Build Windows, Linux, macOS, web, web demo, Android
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      # The web demo's "Get the full game" link (export_build.sh derives it from ITCH_TARGET).
+      STORE_URL: ${{ vars.STORE_URL }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
     steps:
       - name: Validate tag
         run: |
@@ -89,9 +98,9 @@ jobs:
           fi
       - name: Export and zip
         run: |
-          game/tools/export_build.sh windows linux macos web android --zip --out "$RUNNER_TEMP/dist"
+          game/tools/export_build.sh windows linux macos web web-demo android --zip --out "$RUNNER_TEMP/dist"
           mkdir -p release
-          for p in windows linux macos web; do
+          for p in windows linux macos web web-demo; do
             cp "$RUNNER_TEMP/dist/fake-tower-$p.zip" "release/fake-tower-$TAG-$p.zip"
           done
           cp "$RUNNER_TEMP/dist/fake-tower-android/FakeTower.apk" "release/fake-tower-$TAG-android.apk"
@@ -126,5 +135,5 @@ jobs:
           else
             gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "Fake Tower $TAG" --generate-notes \
-              --notes "Windows: unzip and run FakeTower.exe. Linux: unzip, keep the .pck next to the binary. macOS: unzip, then right-click Fake Tower.app > Open (not notarized). Web: upload the unzipped folder to a static host. Android: sideload the APK. Host/join: UDP 27270, browsers join a dedicated server over WebSocket (TCP 27271); see README.txt in each zip and game/SERVER.md."
+              --notes "Windows: unzip and run FakeTower.exe. Linux: unzip, keep the .pck next to the binary. macOS: unzip, then right-click Fake Tower.app > Open (not notarized). Web: upload the unzipped folder to a static host (web-demo is the free browser demo: one solo mode, no multiplayer). Android: sideload the APK. Host/join: UDP 27270, browsers join a dedicated server over WebSocket (TCP 27271); see README.txt in each zip and game/SERVER.md."
           fi

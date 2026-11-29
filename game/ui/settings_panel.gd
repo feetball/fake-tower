@@ -4,13 +4,13 @@ extends Control
 ## reading the text radio aloud, leave game, quit. Owned by main.gd and also
 ## opened from the main menu's Settings item. Does not pause the tree (the round
 ## is networked and keeps running), so the sliders take effect as they move.
+## The volume sliders are also on the always-visible VOL button (ui/volume_button.gd).
 
+signal opened
 signal closed
 signal leave_requested
 
-var _volume: HSlider
-var _ambient: HSlider
-var _radio: HSlider
+var _vol: VolumeControls
 var _fullscreen: CheckButton
 var _read_aloud: CheckButton
 var _leave: Button
@@ -42,19 +42,8 @@ func _ready() -> void:
 	body.add_child(UiKit.hsep())
 
 	body.add_child(UiKit.heading("Volume"))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override(&"h_separation", 16)
-	grid.add_theme_constant_override(&"v_separation", 10)
-	body.add_child(grid)
-	_volume = _slider_row(grid, "Master", "Everything the game plays.",
-		func(v: float) -> void: UiSettings.apply_volume(v))
-	_ambient = _slider_row(grid, "Ambient noise",
-		"Flight-deck sound: engines, slipstream, rain, gear and flaps. Warnings stay at full volume.",
-		func(v: float) -> void: UiSettings.set_ambient_volume(v))
-	_radio = _slider_row(grid, "Radio / ATC voice",
-		"Everything on the frequency: the voices, radio static, and the text radio read aloud.",
-		func(v: float) -> void: UiSettings.apply_radio_volume(v))
+	_vol = VolumeControls.new()
+	body.add_child(_vol)
 
 	_fullscreen = CheckButton.new()
 	_fullscreen.text = "Fullscreen"
@@ -90,15 +79,14 @@ func _ready() -> void:
 func open(in_game: bool) -> void:
 	_title.text = "Paused" if in_game else "Settings"
 	_leave.visible = in_game
-	_show(_volume, UiSettings.volume())
-	_show(_ambient, UiSettings.ambient_volume())
-	_show(_radio, UiSettings.radio_volume())
+	_vol.refresh()
 	_fullscreen.set_pressed_no_signal(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		or UiSettings.fullscreen())
 	_read_aloud.set_pressed_no_signal(UiSettings.read_aloud() and ReadAloud.available())
 	visible = true
+	opened.emit()
 	if is_inside_tree():
-		_volume.grab_focus()
+		_vol.master.grab_focus()
 
 
 func close() -> void:
@@ -106,37 +94,3 @@ func close() -> void:
 		return
 	visible = false
 	closed.emit()
-
-
-## One "name | slider | 80%" row of the volume grid; `apply` gets 0..1 as it moves.
-func _slider_row(grid: GridContainer, title: String, tip: String, apply: Callable) -> HSlider:
-	var name_label := UiKit.label(title, &"")
-	name_label.tooltip_text = tip
-	name_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	grid.add_child(name_label)
-	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.01
-	slider.tooltip_text = tip
-	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	grid.add_child(slider)
-	var value := UiKit.label("", &"Mono")
-	value.custom_minimum_size = Vector2(64.0, 0.0)
-	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	grid.add_child(value)
-	slider.set_meta(&"value_label", value)
-	slider.value_changed.connect(func(v: float) -> void:
-		value.text = _pct(v)
-		apply.call(v))
-	return slider
-
-
-func _show(slider: HSlider, v: float) -> void:
-	slider.set_value_no_signal(v)
-	(slider.get_meta(&"value_label") as Label).text = _pct(v)
-
-
-static func _pct(v: float) -> String:
-	return "%d%%" % int(round(v * 100.0))

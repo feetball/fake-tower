@@ -52,7 +52,7 @@ Everyone knows which two players are controllers. Only the two controllers know 
 | **Settings** | Volume (**Master**, **Ambient noise**, **Radio / ATC voice**), fullscreen, reading the text radio aloud, leave game, quit. |
 | **Quit** | Closes the game. Not shown in a browser or on iPhone/iPad (close the tab or swipe the app away). |
 
-Enter your name first (up to 16 characters). Esc opens Settings at any time, including during a round. **The game does not pause.** The three volume sliders work separately: **Ambient noise** is the flight-deck sound (engines, slipstream, rain, gear and flaps; aural warnings always stay at full volume) and **Radio / ATC voice** is everything on the frequency (voices, static and the text radio read aloud). On a touchscreen, the **MENU** button (top right) opens Settings instead; see section 10.
+Enter your name first (up to 16 characters). On a computer or in a browser, the **VOL** button (top right, on every screen, and at the right end of the top strip during a round) opens just the three volume sliders, without the Settings panel: click outside it, press Esc, or click VOL again to close it. Esc opens Settings at any time, including during a round (in a browser, Esc also leaves fullscreen, so use VOL there). **The game does not pause.** The three volume sliders work separately: **Ambient noise** is the flight-deck sound (engines, slipstream, rain, gear and flaps; aural warnings always stay at full volume) and **Radio / ATC voice** is everything on the frequency (voices, static and the text radio read aloud). On a touchscreen, the **MENU** button (top right) opens Settings instead; see section 10.
 
 **Hosting**
 
@@ -199,7 +199,8 @@ A reminder of the keys appears bottom left at the start and after each view chan
 | **W / U / S / R** | Text radio: WILCO / UNABLE / STANDBY / SAY AGAIN to the newest instruction for you (section 3.2) |
 | **C** | Text radio: open the CALLS row |
 | **T** | Text radio: more or fewer lines |
-| **Esc** | Settings menu (this does not close the ATIS or plate) |
+| **VOL** button (top right) | Volume sliders (master, ambient noise, radio / ATC voice) without the Settings menu |
+| **Esc** | Settings menu (this does not close the ATIS or plate); first closes the VOL sliders if they are open |
 
 Holding a heading, altitude, speed or altimeter key repeats. Gear, flaps, A and B do not repeat.
 

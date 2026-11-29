@@ -9,6 +9,7 @@ extends Node
 ## core/net/multi_server_peer.gd; a client joins over one of them (core/net/address.gd).
 ## A dedicated server (start_server, `--server`) runs the room without being a player;
 ## its first-joined player is the lobby leader.
+## The browser demo (core/edition.gd) refuses hosting, joining and all but its solo mode here.
 
 const Room := preload("res://core/net/room.gd")
 const Demo := preload("res://core/net/demo.gd")
@@ -139,6 +140,8 @@ func _process(delta: float) -> void:
 ## Host and play. Listens on ENet UDP `port` and WebSocket TCP `ws_port` at once;
 ## 0 turns a transport off. Not available on the web (browsers cannot listen).
 func host_game(player_name: String, port: int = DEFAULT_PORT, ws_port: int = DEFAULT_WS_PORT) -> Error:
+	if not Edition.allows_multiplayer():
+		return _locked()
 	_teardown()
 	var err := _listen(port, ws_port)
 	if err != OK:
@@ -156,6 +159,8 @@ func host_game(player_name: String, port: int = DEFAULT_PORT, ws_port: int = DEF
 ## Dedicated server: run the lobby and the simulation without being a player
 ## (no role, no aircraft, no voice). Same ports as host_game.
 func start_server(port: int = DEFAULT_PORT, ws_port: int = DEFAULT_WS_PORT) -> Error:
+	if not Edition.allows_multiplayer():
+		return _locked()
 	_teardown()
 	var err := _listen(port, ws_port)
 	if err != OK:
@@ -178,6 +183,8 @@ func start_server(port: int = DEFAULT_PORT, ws_port: int = DEFAULT_WS_PORT) -> E
 ## 27271 when `port` is left at DEFAULT_PORT; wss:// via the page's host TLS on https
 ## pages). `transport_pref`: "auto", "enet" or "ws".
 func join_game(player_name: String, address: String, port: int = DEFAULT_PORT, transport_pref: String = "auto") -> Error:
+	if not Edition.allows_multiplayer():
+		return _locked()
 	_teardown()
 	var web := OS.has_feature("web")
 	var want := Address.WS if web or transport_pref == "ws" else Address.ENET
@@ -310,6 +317,9 @@ func set_ptt(on: bool) -> void:
 
 
 func start_demo(role: String) -> void:
+	if not Edition.allows_role(role):
+		_locked()
+		return
 	_teardown()
 	var rng := SimRng.from_entropy()
 	var demo := Demo.build(role, 1, rng)
@@ -331,6 +341,12 @@ func start_demo(role: String) -> void:
 	demo.attach(_room.handle_dl)
 	_room.begin_round(demo.roles, demo.sim)
 	_flush_local()
+
+
+## The browser demo refused a full-game feature: tell the menu, change nothing.
+func _locked() -> Error:
+	error.emit(Edition.LOCKED_MESSAGE)
+	return ERR_UNAVAILABLE
 
 
 ## Offline, flying: our aircraft has crashed, or landed and stopped, while others still fly.

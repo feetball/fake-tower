@@ -1,12 +1,16 @@
 #!/bin/bash
 # Export release builds and package them with a README.txt and HOW_TO_PLAY.md.
 # Usage: game/tools/export_build.sh <target...> [--zip] [--out DIR]
-#   targets: windows linux web macos android ios, or all (= windows linux, the CI release set)
+#   targets: windows linux web web-demo macos android ios, or all (= windows linux, the CI release set)
 #   env GODOT  godot binary (default: godot on PATH, else /home/user/tools/godot/godot)
+#   env STORE_URL  web-demo only: the full game's store page (https://...), behind the demo's
+#              "Get the full game" buttons. It goes into a temporary copy of project.godot
+#              (setting fake_tower/store_url, restored on exit). Unset: derived from ITCH_TARGET
+#              (user/game -> https://user.itch.io/game) when that is set, else the demo has no link.
 #   Needs the import cache and the 4.5.1 export templates in
 #   ~/.local/share/godot/export_templates/4.5.1.stable/ (from Godot_v4.5.1-stable_export_templates.tpz):
 #     windows  windows_release_x86_64.exe        linux    linux_release.x86_64
-#     web      web_nothreads_release.zip         macos    macos.zip
+#     web, web-demo  web_nothreads_release.zip   macos    macos.zip
 #     android  android_release.apk (android_debug.apk without a release keystore)
 #     ios      ios.zip
 #   Android also needs a JDK (JAVA_HOME or java on PATH), the Android SDK with build-tools
@@ -19,10 +23,12 @@
 # Result: DIR/fake-tower-<target>/ with the build, README.txt and HOW_TO_PLAY.md:
 #   windows  FakeTower.exe                 linux  FakeTower.x86_64 + FakeTower.pck
 #   web      index.html + index.{js,wasm,pck,...} (serve the folder over HTTPS)
+#   web-demo the same, as the free browser demo (preset "Web Demo": feature tag "trial",
+#            one solo mode, no multiplayer; core/edition.gd, game/ITCH.md)
 #   macos    Fake Tower.app (universal, ad-hoc signed)   android  FakeTower.apk
 #   ios      FakeTower.xcodeproj + FakeTower/ (sources and the .pck)
 #   (+ DIR/fake-tower-<target>.zip with --zip). Default DIR: <repo>/build/dist.
-#   Web, Android and iOS get the 2k texture sets at 1k (env MOBILE_TEXTURE_LIMIT, see below).
+#   Web, the web demo, Android and iOS get the 2k texture sets at 1k (env MOBILE_TEXTURE_LIMIT, see below).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 GAME="$(cd "$HERE/.." && pwd)"
@@ -31,12 +37,12 @@ TEMPLATES="${GODOT_TEMPLATES:-$HOME/.local/share/godot/export_templates/4.5.1.st
 OUT="$GAME/../build/dist"
 ZIP=0
 TARGETS=()
-USAGE="usage: $0 <windows|linux|web|macos|android|ios|all>... [--zip] [--out DIR]"
+USAGE="usage: $0 <windows|linux|web|web-demo|macos|android|ios|all>... [--zip] [--out DIR]"
 while [ $# -gt 0 ]; do
   case "$1" in
     --zip) ZIP=1 ;;
     --out) OUT="$2"; shift ;;
-    windows | linux | web | macos | android | ios) TARGETS+=("$1") ;;
+    windows | linux | web | web-demo | macos | android | ios) TARGETS+=("$1") ;;
     all) TARGETS+=(windows linux) ;;
     *) echo "$USAGE" >&2; exit 2 ;;
   esac
@@ -104,6 +110,52 @@ Default network port: 27270 (UDP).
 TXT
 }
 
+readme_demo() {
+  cat <<TXT
+Fake Tower - free browser demo
+==============================
+Two voices claim to be the tower. One is lying.
+
+This is the free demo: one solo mode, "Fly with an AI tower". An AI approach controller talks
+you down the ILS 27 by text, with two AI aircraft on frequency. No microphone needed.
+${STORE_URL:+The full game (online play for 4 to 8 people, three more solo modes, desktop and
+Android apps): $STORE_URL
+}
+Run
+  Upload this folder to itch.io as an HTML game (see game/ITCH.md in the source), or to any
+  static web host, and open index.html over HTTPS. Locally: python3 -m http.server in this
+  folder, then http://localhost:8000/ .
+
+Controls: see the in-game How to Play screen, or HOW_TO_PLAY.md in this folder.
+TXT
+}
+
+# web-demo: put STORE_URL into a temporary copy of project.godot (restored after the export).
+PROJECT="$GAME/project.godot"
+PROJECT_BACKUP=""
+restore_project() {
+  if [ -n "$PROJECT_BACKUP" ] && [ -f "$PROJECT_BACKUP" ]; then mv -f "$PROJECT_BACKUP" "$PROJECT"; fi
+  PROJECT_BACKUP=""
+}
+apply_store_url() {
+  if [ -z "${STORE_URL:-}" ] && [ -n "${ITCH_TARGET:-}" ]; then
+    [[ "$ITCH_TARGET" =~ ^[a-z0-9_-]+/[a-z0-9_-]+$ ]] || die "web-demo: ITCH_TARGET must look like user/game, got '$ITCH_TARGET'"
+    STORE_URL="https://${ITCH_TARGET%%/*}.itch.io/${ITCH_TARGET#*/}"
+  fi
+  if [ -z "${STORE_URL:-}" ]; then
+    echo "== web-demo: STORE_URL is not set: the demo will have no \"Get the full game\" link" >&2
+    return 0
+  fi
+  # A plain https URL only (it is written into project.godot between quotes).
+  [[ "$STORE_URL" =~ ^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~/%-]*)?$ ]] \
+    || die "web-demo: STORE_URL must be a plain https:// URL (letters, digits, . - _ ~ / %), got '$STORE_URL'"
+  grep -q '^\[fake_tower\]' "$PROJECT" && die "web-demo: project.godot already has a [fake_tower] section"
+  PROJECT_BACKUP="$(mktemp "$GAME/.project.XXXXXX")"
+  cp "$PROJECT" "$PROJECT_BACKUP"
+  printf '\n[fake_tower]\n\nstore_url="%s"\n' "$STORE_URL" >>"$PROJECT"
+  echo "== web-demo: store page $STORE_URL"
+}
+
 # Put the iOS team id into a temporary copy of export_presets.cfg (restored on exit).
 PRESETS="$GAME/export_presets.cfg"
 PRESETS_BACKUP=""
@@ -149,6 +201,7 @@ restore_textures() {
 }
 cleanup() {
   restore_presets
+  restore_project
   restore_textures || echo "export_build: WARNING: run 'godot --headless --path game --import' to restore 2k textures" >&2
 }
 trap cleanup EXIT
@@ -159,6 +212,10 @@ prepare() { # target -> sets preset, bin, extra, mode
     windows) preset="Windows Desktop"; bin="FakeTower.exe"; extra=(); need_template windows_release_x86_64.exe ;;
     linux) preset="Linux"; bin="FakeTower.x86_64"; extra=("FakeTower.pck"); need_template linux_release.x86_64 ;;
     web) preset="Web"; bin="index.html"; extra=("index.js" "index.wasm" "index.pck"); need_template web_nothreads_release.zip ;;
+    web-demo)
+      preset="Web Demo"; bin="index.html"; extra=("index.js" "index.wasm" "index.pck")
+      need_template web_nothreads_release.zip
+      apply_store_url ;;
     macos) preset="macOS"; bin="FakeTower.zip"; extra=(); need_template macos.zip ;;
     android)
       preset="Android"; bin="FakeTower.apk"; extra=()
@@ -195,7 +252,7 @@ prepare() { # target -> sets preset, bin, extra, mode
 
 for plat in "${TARGETS[@]}"; do
   case "$plat" in
-    web | android | ios) limit_textures ;;
+    web | web-demo | android | ios) limit_textures ;;
     *) restore_textures ;;
   esac
   prepare "$plat"
@@ -206,6 +263,7 @@ for plat in "${TARGETS[@]}"; do
   "$GODOT" --headless --path "$GAME" "$mode" "$preset" "$dir/$bin" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | tee "$OUT/export-$plat.log"
   restore_presets
   PRESETS_BACKUP=""
+  restore_project
   # iOS with export_project_only writes the Xcode project next to the (absent) .ipa.
   if [ "$plat" != ios ]; then [ -f "$dir/$bin" ] || die "export failed: $dir/$bin missing"; fi
   for f in "${extra[@]}"; do [ -e "$dir/$f" ] || die "export failed: $dir/$f missing"; done
@@ -217,7 +275,7 @@ for plat in "${TARGETS[@]}"; do
       (cd "$dir" && unzip -q "$bin" && rm -f "$bin")
       [ -d "$dir/Fake Tower.app/Contents/MacOS" ] || die "macos: no .app in the exported zip" ;;
   esac
-  readme "$plat" >"$dir/README.txt"
+  if [ "$plat" = web-demo ]; then readme_demo >"$dir/README.txt"; else readme "$plat" >"$dir/README.txt"; fi
   [ -f "$GAME/HOW_TO_PLAY.md" ] || die "missing $GAME/HOW_TO_PLAY.md"
   cp "$GAME/HOW_TO_PLAY.md" "$dir/HOW_TO_PLAY.md"
   if [ $ZIP -eq 1 ]; then (cd "$OUT" && zip -qry -9 "fake-tower-$plat.zip" "fake-tower-$plat"); fi
