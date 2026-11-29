@@ -82,7 +82,7 @@ export async function run(sc) {
           try {
             await applyPanel(f.page, panelDiff(ac, panel));
           } catch (e) {
-            throw new Error(`${e.message}:${dump()}`);
+            throw new Error(`${e.message}:${dump()}`, { cause: e });
           }
         }
       }

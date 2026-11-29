@@ -10,7 +10,7 @@ The game is a standalone Godot 4.5 project in [`game/`](game/) (GDScript, Forwar
 
 ## Get a build
 
-Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release. The same release can also be pushed to itch.io with butler once you opt in (repository variable `ITCH_TARGET` and secret `BUTLER_API_KEY`): the desktop and Android builds to the game's page, and a free browser demo (one solo mode, no multiplayer) to play on itch. Setup (including uploading the demo zip by hand) and the page copy are in [game/ITCH.md](game/ITCH.md).
+Every CI run that touches `game/` exports the game for each platform. Open the repository's **Actions** tab, pick a run of the **CI** workflow (on `main`, a branch or a pull request) and download from **Artifacts** (kept 3 days). Pushing a tag `v*` (or running the **Release** workflow by hand) attaches the Windows, Linux, macOS, web and Android builds to a GitHub Release. The **itch.io** workflow (opt-in, `.github/workflows/itch.yml`) pushes the desktop and Android builds of a release to an itch.io game page with butler, and a free browser demo (one solo mode, no multiplayer) as its playable web build. Setup, the page settings and the page copy are in [game/ITCH.md](game/ITCH.md).
 
 | Platform | How to get it | Status |
 | --- | --- | --- |
@@ -214,7 +214,7 @@ npm start
 
 #### Browser CI jobs
 
-The web jobs live in `.github/workflows/ci.yml` and run only when browser files change (root package/config files, `src/**`, `e2e/**`, the workflow itself): typecheck + lint, unit tests with coverage (Node 20 and 22, coverage summary in the job summary and a `coverage` artifact), production build (`dist` artifact), the Playwright e2e round (installs Playwright 1.63.0 globally; `e2e-screenshots` artifact), and `npm audit` on production dependencies. Dependabot updates npm and GitHub Actions weekly.
+The web jobs live in `.github/workflows/ci.yml` and run only when browser files change (root package/config files, `src/**`, `e2e/**`, the workflow itself): typecheck + lint, unit tests with coverage (Node 22, since vitest 5 needs 22.12 or newer; coverage summary in the job summary and a `coverage` artifact), production build (`dist` artifact), the Playwright e2e round (installs Playwright 1.63.0 globally; `e2e-screenshots` artifact), and `npm audit` on production dependencies. Dependabot updates npm and GitHub Actions weekly.
 
 ### Project layout
 

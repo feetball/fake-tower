@@ -9,18 +9,11 @@ name: Release
 #   - push a tag v*  (for example: git tag v0.1.0 && git push origin v0.1.0), or
 #   - run manually (Actions > Release > Run workflow) with the tag name; the tag is
 #     created on the selected commit if it does not exist yet.
-# itch.io (optional, off until the repository owner opts in; setup in game/ITCH.md):
-#   1. Settings > Secrets and variables > Actions > Secrets: BUTLER_API_KEY
-#   2. Settings > Secrets and variables > Actions > Variables: ITCH_TARGET = <user>/<game>
-#      (the project must already exist on itch.io: butler does not create it)
-#   3. Optional: ITCH_DEMO_TARGET = <user>/<demo page> to put the browser demo on a page of
-#      its own, as a fallback if itch will not play a build in the browser on the paid page
-#      (game/ITCH.md). Unset: the demo goes to ITCH_TARGET's web channel.
-#   Optional STORE_URL: the demo's "Get the full game" link; default https://<user>.itch.io/<game>
-#   from ITCH_TARGET.
-# Until ITCH_TARGET is set the itch job is skipped. The same zips are unpacked and pushed with
-# butler: windows, linux, mac and android to ITCH_TARGET, the web demo as the channel "web".
-# The full web build is not pushed to itch (it stays on the GitHub Release and Pages).
+# itch.io: the separate workflow .github/workflows/itch.yml (opt-in, game/ITCH.md) pushes this
+# run's zips with butler after it succeeds: the desktop and Android builds, and the browser demo
+# (web-demo) as the channel "web". The full web build is not pushed to itch (it stays on the
+# GitHub Release and Pages). The demo's "Get the full game" link is fixed at export time from the
+# repository variable STORE_URL, else https://<user>.itch.io/<game> from ITCH_TARGET.
 
 on:
   push:
@@ -56,7 +49,7 @@ jobs:
             v*) ;;
             *) echo "Tag '$TAG' must start with v" >&2; exit 1 ;;
           esac
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -112,7 +105,7 @@ jobs:
           done
           cp "$RUNNER_TEMP/dist/fake-tower-android/FakeTower.apk" "release/fake-tower-$TAG-android.apk"
           ls -la release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-zips
           path: release/
@@ -131,7 +124,7 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-zips
           path: release
@@ -144,88 +137,3 @@ jobs:
               --target "$GITHUB_SHA" --title "Fake Tower $TAG" --generate-notes \
               --notes "Windows: unzip and run FakeTower.exe. Linux: unzip, keep the .pck next to the binary. macOS: unzip, then right-click Fake Tower.app > Open (not notarized). Web: upload the unzipped folder to a static host (web-demo is the free browser demo: one solo mode, no multiplayer). Android: sideload the APK. Host/join: UDP 27270, browsers join a dedicated server over WebSocket (TCP 27271); see README.txt in each zip and game/SERVER.md."
           fi
-
-  itch:
-    name: Push to itch.io
-    needs: build
-    # Opt-in, like Pages: skipped until the repository variable ITCH_TARGET is set.
-    if: vars.ITCH_TARGET != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Only reads the build artifact; the API key reaches the two steps that need it and nothing else.
-    env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
-      ITCH_DEMO_TARGET: ${{ vars.ITCH_DEMO_TARGET }}
-      # butler is pinned and verified like Godot (.github/actions/setup-godot).
-      BUTLER_VERSION: '15.32.0'
-      BUTLER_SHA256: 2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5
-    steps:
-      - name: Check configuration
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        run: |
-          set -euo pipefail
-          for v in ITCH_TARGET ITCH_DEMO_TARGET; do
-            val="${!v}"
-            [ "$v" = ITCH_DEMO_TARGET ] && [ -z "$val" ] && continue
-            if ! [[ "$val" =~ ^[a-z0-9_-]+/[a-z0-9_-]+$ ]]; then
-              echo "$v must look like user/game (lower-case, as in https://user.itch.io/game), got '$val'" >&2
-              exit 1
-            fi
-          done
-          if [ -z "$BUTLER_API_KEY" ]; then
-            echo "ITCH_TARGET is set but the secret BUTLER_API_KEY is not (see game/ITCH.md)" >&2
-            exit 1
-          fi
-      - name: Install butler
-        run: |
-          set -euo pipefail
-          tmp="$(mktemp -d)"
-          curl -sSL --fail --retry 3 -o "$tmp/butler.zip" \
-            "https://broth.itch.zone/butler/linux-amd64/$BUTLER_VERSION/archive/default"
-          echo "$BUTLER_SHA256  $tmp/butler.zip" | sha256sum -c -
-          mkdir -p "$HOME/butler"
-          unzip -q "$tmp/butler.zip" -d "$HOME/butler"
-          chmod +x "$HOME/butler/butler"
-          echo "$HOME/butler" >> "$GITHUB_PATH"
-          rm -rf "$tmp"
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-zips
-          path: release
-      - name: Unpack the builds
-        # Each release zip wraps the build in a fake-tower-<platform>/ folder. Push that folder, not
-        # the zip: itch needs index.html at the root of the web upload, and the itch app launches
-        # the desktop builds from the unpacked files.
-        run: |
-          set -euo pipefail
-          for p in windows linux macos web-demo; do
-            mkdir -p "itch/$p"
-            unzip -q "release/fake-tower-$TAG-$p.zip" -d "itch/$p"
-            [ -d "itch/$p/fake-tower-$p" ] || { echo "unexpected layout in the $p zip" >&2; exit 1; }
-          done
-          demo=itch/web-demo/fake-tower-web-demo
-          [ -f "$demo/index.html" ] || { echo "web demo has no index.html at its root" >&2; exit 1; }
-          # export_build.sh writes the store link into the demo's README.txt with the build.
-          grep -q 'https://' "$demo/README.txt" \
-            || { echo "the web demo was built without a store link (STORE_URL / ITCH_TARGET in the build job)" >&2; exit 1; }
-          mkdir -p itch/android/fake-tower-android
-          cp "release/fake-tower-$TAG-android.apk" itch/android/fake-tower-android/FakeTower.apk
-          find itch -maxdepth 3 -mindepth 3 | sort
-      - name: Push with butler
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        # Channel names tag the platform on itch (windows, linux, mac, android). "web" (the demo) must
-        # be marked "played in the browser" once on the itch edit page: butler cannot do that
-        # (game/ITCH.md).
-        run: |
-          set -euo pipefail
-          push() { # page channel directory
-            butler push "$3" "$1:$2" --userversion "$TAG" --if-changed
-          }
-          push "$ITCH_TARGET" windows itch/windows/fake-tower-windows
-          push "$ITCH_TARGET" linux itch/linux/fake-tower-linux
-          push "$ITCH_TARGET" mac itch/macos/fake-tower-macos
-          push "$ITCH_TARGET" android itch/android/fake-tower-android
-          push "${ITCH_DEMO_TARGET:-$ITCH_TARGET}" web itch/web-demo/fake-tower-web-demo

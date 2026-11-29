@@ -1,10 +1,11 @@
-# Publishing Fake Tower on itch.io
+# Fake Tower on itch.io
 
-Once this is set up, every release is `git tag v0.1.0 && git push origin v0.1.0`: the **Release** workflow
-builds Windows, Linux, macOS, web, the free **browser demo** and Android, attaches them to a GitHub Release, and
-(when configured below) pushes them to itch.io with [butler](https://itch.io/docs/butler/): the desktop and
-Android builds to the game's page, the demo as the build people play in the browser. Nothing is pushed until
-you opt in, so merging the workflow changes nothing by itself.
+The [itch.io workflow](../.github/workflows/itch.yml) pushes a release to an itch.io game page with
+[butler](https://itch.io/docs/butler/), itch's upload tool: the desktop and Android builds (Windows, Linux, macOS,
+Android) and a free **browser demo**. It does nothing until you set it up once, as below. iOS is not pushed (it is an
+Xcode project you sign yourself). Every release is then `git tag v0.1.0 && git push origin v0.1.0`: the **Release**
+workflow builds everything, and **itch.io** pushes it after it succeeds.
+
 
 ## The browser demo
 
@@ -24,7 +25,7 @@ from it (see [The free builds on GitHub](#the-free-builds-on-github)).
 
 "Get the full game" opens the store page in a new tab. Its URL is fixed at export time: the variable
 `STORE_URL`, or by default `https://<user>.itch.io/<game>` from `ITCH_TARGET`. Without either, the demo has no
-button (as in CI builds of forks), and the release workflow refuses to push it to itch.
+button (as in CI builds of forks), and the itch.io workflow refuses to push it to itch.
 
 Try it locally:
 
@@ -33,6 +34,7 @@ STORE_URL=https://<you>.itch.io/fake-tower game/tools/export_build.sh web-demo
 cd build/dist/fake-tower-web-demo && python3 -m http.server     # http://localhost:8000/
 godot --path game -- --trial                                    # or from source (no store button)
 ```
+
 
 ## One-time setup
 
@@ -82,8 +84,10 @@ cd build/dist/fake-tower-web-demo && zip -r ../fake-tower-web-demo-itch.zip .
 Then continue with step 4. If you later switch to CI (below), delete this upload first: the CI pushes its own
 `web` upload, and the page would otherwise have two demos.
 
-**With CI:** tag a release (or **Actions > Release > Run workflow** with a tag name). The **Push to itch.io** job
-unpacks the release zips and pushes five channels:
+**With CI:** tag a release (or **Actions > Release > Run workflow** with a tag name). When the Release workflow
+succeeds, the **itch.io** workflow (`itch.yml`) downloads its zips, unpacks them and pushes five channels. If the
+Release ran before the secret existed, run it by hand: **Actions > itch.io > Run workflow** with that run's ID (the
+number in its URL; its artifacts are kept 7 days):
 
 | Channel | Contents | itch tags it as |
 | --- | --- | --- |
@@ -125,6 +129,22 @@ the page itself in a new tab. The **Buy Now** button and the downloads stay on t
 The demo is about 104 MB unpacked (a 58 MB zip), inside itch's limits for HTML5 uploads (500 MB extracted, 200 MB per file,
 1,000 files, per the itch HTML5 docs).
 
+
+## Page settings
+
+| Setting | Value |
+| --- | --- |
+| Title | Fake Tower |
+| Project URL | `fake-tower` |
+| Short description | Two voices claim to be the tower. One is lying. |
+| Kind of project | **HTML**: the "played in the browser" option, which the demo needs, only exists on HTML pages (step 4). The downloads stay downloads. itch's docs say HTML games take donations only; with this page set to HTML the public page still showed **Buy Now** at $1.00, but check it after any change (step 4). Fallback if that changes: Downloadable here, and a second free HTML page for the demo (step 1) |
+| Pricing | Paid, minimum price $1.00 |
+| Genre | Simulation |
+| Tags | multiplayer, social-deduction, voice-chat, aviation, flight-simulator, air-traffic-control, 3D, godot, party-game, co-op |
+| Input methods | Keyboard, Mouse, Touchscreen, Microphone |
+| Multiplayer | Server-based and ad-hoc networked, 4 to 8 players |
+| Engine | Godot 4 |
+
 ## What the browser demo can and cannot do
 
 - **Plays:** one solo mode, Fly with an AI tower, as often as people like. No microphone needed.
@@ -135,72 +155,23 @@ The demo is about 104 MB unpacked (a 58 MB zip), inside itch's limits for HTML5 
 The full web build (on the GitHub Release and Pages) can still join a PC host or a dedicated server over
 WebSocket; on an `https` page that needs `wss://` with a TLS proxy in front of the server: [SERVER.md](SERVER.md).
 
-## Page copy
 
-Paste into the itch editor. It is Markdown. Replace `<you>` with your itch user name.
+## Page description (paste into the description box)
 
-### The game page
+> **Two voices claim to be the tower. One is lying.**
+>
+> Fake Tower is a multiplayer social-deduction game for 4 to 8 players, played over one shared push-to-talk radio. Two players are air traffic controllers who both claim to be the tower. One is real; the other is an impostor trying to get the aircraft killed. Everyone else is a pilot flying an instrument approach in fog, and must work out from procedure knowledge alone which controller to obey.
+>
+> - 3D cockpit and radar room, in-game voice, ILS approach phraseology
+> - Solo practice with AI towers and AI pilots, so you can learn the procedures before you play with friends
+> - A free demo runs right here in your browser (**Run game**): one solo mode, flying with an AI tower
+> - Windows, Linux, macOS and Android
+>
+> **Playing with others.** One player hosts from a desktop build (UDP port 27270; forward it on your router to play over the internet) and the others join by IP address. Hold Space to talk and allow microphone access when asked.
+>
+> **Notes.** The builds are not code-signed, so Windows and macOS will warn the first time; the instructions shown when you download explain how to open them. The Android APK is sideloaded.
 
-**Short description / tagline** (shown in browse lists):
-
-> Two voices claim to be the tower. One is lying.
-
-**Genre:** Simulation. **Tags** (itch allows 10): `social-deduction`, `multiplayer`, `air-traffic-control`,
-`flight`, `voice-chat`, `3D`, `atmospheric`, `online-multiplayer`, `asymmetric`, `godot`.
-
-**Description:**
-
-````markdown
-**Two voices claim to be the tower. One is lying.**
-
-It is night at Fallow Ridge Regional (KFTW). The airport is in fog, and you are flying an instrument approach you
-cannot see. Two controllers are on the radio, and both say they are the tower. One is real. The other wants your
-aircraft dead.
-
-Fake Tower is a social-deduction game for **4 to 8 players** on one shared push-to-talk radio frequency.
-
-### Who you can be
-
-- **Pilot (2 to 6)** - fly one aircraft on instruments: heading, altitude, speed, flaps, gear, ILS 27. You can't
-  see other traffic. Work out which controller to obey from procedure alone: does that clearance make sense?
-- **Real controller (1)** - you have the radar scope. Talk the pilots down the approach and keep them apart and
-  clear of terrain.
-- **Impostor controller (1)** - you see the same scope. Sound legitimate, and get aircraft killed.
-
-Everyone knows who the two controllers are. Only the controllers know which of them is the impostor.
-
-**Winning:** the round ends when no aircraft is still flying. The tower side (real controller and pilots) wins if
-strictly more than half of the aircraft landed. Otherwise the impostor wins.
-
-### The radio
-
-- Hold `Space` to talk. One transmitter is heard through a radio filter; two at once block the frequency.
-- **No microphone? No problem.** Everything can be sent as text on the same frequency: wilco, unable, standby,
-  say again, and controller shorthand. Voice and text players can share a game.
-- The text radio can be read aloud with your system's voices.
-
-### Playing
-
-- **Solo Practice** against AI players: fly with an AI tower, spot the impostor, be the controller of four AI
-  pilots, or a free flight.
-- **Online:** one player hosts (UDP 27270 for the desktop and Android apps, WebSocket TCP 27271 for browsers) and
-  the others join by address. A dedicated server is supported.
-- **Try it first:** a free demo runs in your browser right on this page (**Run game**), with one solo mode (fly
-  with an AI tower).
-- A full manual with every key is in the download (`HOW_TO_PLAY.md`) and in the game.
-
-### Status
-
-This is an early build. Direct IP only (no lobby browser or NAT traversal), one airport, one approach. Voice has not
-been tried across many real networks yet. Windows and macOS builds are unsigned (SmartScreen: "More info" > "Run
-anyway"; macOS: right-click > Open). The Android build is debug-signed and has not been tried on many devices.
-Bug reports are very welcome.
-
-### Credits
-
-Made with Godot 4.5. Textures, models and the sky are CC0 from [Poly Haven](https://polyhaven.com); fonts are Inter
-and JetBrains Mono (SIL OFL 1.1).
-````
+The "Download & install instructions" box on the Edit game screen holds the per-platform steps (SmartScreen, `chmod +x`, the macOS Open / `xattr` step, hosting and joining); they come from the README.txt that `game/tools/export_build.sh` puts in each build.
 
 ### The demo page (only for the second-page fallback)
 
@@ -227,27 +198,11 @@ macOS, Linux and Android.
 **[Get Fake Tower](https://<you>.itch.io/fake-tower)**
 ````
 
-### Metadata
 
-Labels on the edit page may differ a little:
+## Things to check by hand
 
-- **Multiplayer:** networked, 4 to 8 players (player-hosted or dedicated server).
-- **Inputs:** keyboard, mouse, touchscreen (and a microphone for voice, if listed).
-- **Languages:** English.
-- **Accessibility:** the whole radio works as text, with no microphone required (and can be read aloud).
-- **Links:** the GitHub repository, if you want it public.
-
-**Images:** itch wants a cover image (recommended 630 x 500) and screenshots; the repo has none. `game/icon.png` is a
-1024 x 1024 app icon, not a cover. Take real screenshots on a GPU machine (cockpit in fog, the radar room, the end
-screen). `game/tools/shot.sh` can capture them with software rendering, which looks rougher than a real GPU.
-
-## Before you publish
-
-### Status: be straight about it
-
-The README lists what is not verified yet: Windows, macOS and Android builds have not been played on real hardware,
-and voice has not been tested across real networks. The copy above says so. Pick **In development** (or
-**Prototype**) rather than **Released**.
+- **Before you publish:** itch requires a cover image (at least 315x250, 630x500 recommended) and asks for an AI-generation disclosure (Yes or No); both are on the Edit game screen.
+- **Browser version.** If you want one, it has to be free: put it on GitHub Pages (see `pages.yml`) and link it from the description. Players there can only join `wss://` servers, so it needs a dedicated server behind a TLS proxy (see [SERVER.md](SERVER.md)) to be more than solo practice.
 
 ### Licence and AI disclosure
 
@@ -272,18 +227,11 @@ play the full game for free, which works against a paid itch page. Decide before
 
 The workflows don't decide this for you.
 
-### Pricing
-
-Your call: free, pay-what-you-want or paid. The page is paid with a $1 minimum, and plays the demo in the browser,
-like Sophie's Pug Parlor (step 1 has the fallback if itch ever stops allowing that). itch also has a per-upload checkbox, *This file is a demo and can be downloaded for free*
-([itch.io/docs/creators/getting-started](https://itch.io/docs/creators/getting-started)), for a downloadable
-demo on the paid page. This repo doesn't build one.
-
 ## Troubleshooting
 
 | Symptom | Cause |
 | --- | --- |
-| The **Push to itch.io** job is skipped | `ITCH_TARGET` is not set as a repository **variable** (not a secret). |
+| The **itch.io** workflow is skipped | `ITCH_TARGET` is not set as a repository **variable** (not a secret), or the Release run did not succeed. |
 | Fails on "Check configuration" | `ITCH_TARGET` is not lower-case `user/game`, or the secret `BUTLER_API_KEY` is missing. |
 | butler says the project does not exist | The page was never created, or `ITCH_TARGET` has a typo. Create the page first (step 1). |
 | The web upload shows as a download, not a game | The page kind is not **HTML**, or the web upload is not marked as played in the browser (step 4). |
