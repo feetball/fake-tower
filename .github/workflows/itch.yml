@@ -65,7 +65,7 @@ jobs:
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id must be a number." >&2; exit 1; }
           [ -z "$ITCH_DEMO_TARGET" ] || [[ "$ITCH_DEMO_TARGET" =~ ^[a-z0-9_-]+/[a-z0-9_-]+$ ]] \
             || { echo "ITCH_DEMO_TARGET must look like user/game (lower-case)." >&2; exit 1; }
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-zips
           path: release
