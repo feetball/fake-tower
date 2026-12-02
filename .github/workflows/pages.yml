@@ -40,7 +40,7 @@ jobs:
           # Pages refuses files over 100 MB.
           big="$(find "$RUNNER_TEMP/dist/fake-tower-web" -type f -size +95M)"
           if [ -n "$big" ]; then echo "Files too large for GitHub Pages: $big" >&2; exit 1; fi
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/dist/fake-tower-web
 
